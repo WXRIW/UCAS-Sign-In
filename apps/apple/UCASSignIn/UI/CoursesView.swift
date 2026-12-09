@@ -3,6 +3,9 @@ import SwiftUI
 struct CoursesView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     @Binding var path: [CatalogCourse]
     @State private var searchText = ""
 
@@ -22,8 +25,8 @@ struct CoursesView: View {
             .accessibilityIdentifier("courses.scroll")
             .background(Palette.background)
             .navigationTitle("课程")
-            .appNavigationStyle()
-            .courseCatalogSearch(text: $searchText)
+            .appTabNavigationStyle()
+            .searchable(text: $searchText, placement: searchPlacement, prompt: "课程名、课程编号或教师")
             .toolbar {
                 #if os(macOS)
                 ToolbarItem(placement: .primaryAction) {
@@ -45,6 +48,14 @@ struct CoursesView: View {
                 await model.refreshCatalog()
             }
         }
+    }
+
+    private var searchPlacement: SearchFieldPlacement {
+        #if os(iOS)
+        PageLayout.usesIPadTopTabs(in: horizontalSizeClass) ? .toolbar : .navigationBarDrawer(displayMode: .automatic)
+        #else
+        .automatic
+        #endif
     }
 
     @ViewBuilder
@@ -154,18 +165,6 @@ struct CoursesView: View {
     private var empty: some View {
         EmptyCoursesCard(symbol: "books.vertical", title: model.catalogError == nil ? "本学期暂无课程" : "课程目录暂不可用",
                          message: model.catalogError ?? "学校没有返回当前学期的课程。")
-    }
-}
-
-private extension View {
-    @ViewBuilder
-    func courseCatalogSearch(text: Binding<String>) -> some View {
-        #if os(iOS)
-        searchable(text: text, placement: .navigationBarDrawer(displayMode: .automatic),
-                   prompt: "课程名、课程编号或教师")
-        #else
-        searchable(text: text, prompt: "课程名、课程编号或教师")
-        #endif
     }
 }
 

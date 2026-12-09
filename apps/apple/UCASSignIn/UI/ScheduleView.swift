@@ -36,7 +36,7 @@ struct ScheduleView: View {
             .background(Palette.background)
             .courseRefreshable(enabled: model.isConnected) { await model.refreshSchedule() }
             .navigationTitle("课表")
-            .appNavigationStyle()
+            .appTabNavigationStyle()
             .navigationDestination(for: CourseDestination.self) { destination in
                 switch destination {
                 case .signIn(let course):

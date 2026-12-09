@@ -81,7 +81,7 @@ struct ProfileView: View {
             .accessibilityIdentifier("profile.scroll")
             .background(Palette.background)
             .navigationTitle("账户")
-            .appNavigationStyle()
+            .appTabNavigationStyle()
             .navigationDestination(for: ProfileDestination.self) { destination in
                 switch destination {
                 case .settings:

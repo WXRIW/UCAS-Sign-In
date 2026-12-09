@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class UCASSignInUITests: XCTestCase {
     override func setUpWithError() throws {
@@ -171,6 +172,22 @@ final class UCASSignInUITests: XCTestCase {
             assertEventually("第 \(refresh) 次下拉刷新后课程内容应完全回到原位") {
                 let gap = semester.frame.minY - navigationBar.frame.maxY
                 return semester.exists && gap >= 0 && gap <= restingGap + 2
+            }
+        }
+
+        if usesIPadTopTabs(in: app) {
+            let orientation = XCUIDevice.shared.orientation
+            defer { XCUIDevice.shared.orientation = orientation }
+            XCUIDevice.shared.orientation = .landscapeLeft
+            assertEventually("横屏时搜索应位于导航栏右侧") {
+                let window = app.windows.firstMatch.frame
+                return window.width > window.height && search.isHittable
+                    && search.frame.midX > window.midX && search.frame.midY <= navigationBar.frame.maxY
+            }
+            search.tap()
+            search.typeText("MATH6001")
+            assertEventually("工具栏搜索应按课程编号筛选") {
+                app.staticTexts["矩阵分析"].exists && !app.staticTexts["高级人工智能"].exists
             }
         }
     }
@@ -524,6 +541,7 @@ final class UCASSignInUITests: XCTestCase {
     func testNativeNavigationTitlesAndPinnedScheduleHeader() {
         let app = launchDemo()
         let hasWideLayout = app.windows.firstMatch.frame.width >= 600
+        let usesTopTabs = usesIPadTopTabs(in: app)
         let pages = [
             (tab: "今日", title: "果壳签到", scroll: "today.scroll"),
             (tab: "课表", title: "课表", scroll: "schedule.scroll"),
@@ -536,10 +554,12 @@ final class UCASSignInUITests: XCTestCase {
             let scrollView = page.tab == "课程" ? app.collectionViews[page.scroll] : app.scrollViews[page.scroll]
             XCTAssertTrue(scrollView.waitForExistence(timeout: 5))
             XCTAssertTrue(app.navigationBars[page.title].exists)
+            if usesTopTabs { assertCompactTabHeader(page.title, in: app) }
             scrollView.swipeUp()
             scrollView.swipeUp()
-            if page.tab == "课表" || hasWideLayout {
-                // iPad 可完整容纳这些页面；内容不足一屏时系统保留展开的大标题。
+            if usesTopTabs {
+                assertCompactTabHeader(page.title, in: app)
+            } else if page.tab == "课表" || hasWideLayout {
                 assertNavigationTitleVisible(page.title, in: app)
             } else {
                 assertCenteredNavigationTitle(page.title, in: app)
@@ -550,17 +570,22 @@ final class UCASSignInUITests: XCTestCase {
 
         // TabView 保留课表的滚动位置，切回来后仍应能操作日期栏。
         selectTab("课表", in: app)
-        assertNavigationTitleVisible("课表", in: app)
+        if usesTopTabs { assertCompactTabHeader("课表", in: app) }
+        else { assertNavigationTitleVisible("课表", in: app) }
+        #if compiler(>=6.2)
+        app.scrollViews["schedule.scroll"].swipeDown()
+        #endif
         let nextWeekButton = app.buttons["下一周"]
         XCTAssertTrue(nextWeekButton.isHittable)
         let nextWeek = schoolCalendar.date(byAdding: .day, value: 7, to: Date())!
         nextWeekButton.tap()
         let selectedDate = app.buttons[dateButtonLabel(nextWeek)]
-        assertEventually("滚动后应能切周并点击吸顶日期栏") {
+        assertEventually("滚动后应能切周并点击日期栏") {
             selectedDate.exists && selectedDate.isHittable && selectedDate.isSelected
         }
         selectedDate.tap()
-        assertNavigationTitleVisible("课表", in: app)
+        if usesTopTabs { assertCompactTabHeader("课表", in: app) }
+        else { assertNavigationTitleVisible("课表", in: app) }
 
         let navigationBar = app.navigationBars["课表"]
         let datePickerButton = navigationBar.buttons["选择日期"]
@@ -573,10 +598,35 @@ final class UCASSignInUITests: XCTestCase {
         selectTab("今日", in: app)
         XCTAssertFalse(app.buttons["today.reminders"].exists)
         XCTAssertFalse(app.buttons["today.refresh"].exists)
-        if hasWideLayout {
+        if usesTopTabs {
+            assertCompactTabHeader("果壳签到", in: app)
+        } else if hasWideLayout {
             assertNavigationTitleVisible("果壳签到", in: app)
         } else {
             assertCenteredNavigationTitle("果壳签到", in: app)
+        }
+    }
+
+    @MainActor
+    private func usesIPadTopTabs(in app: XCUIApplication) -> Bool {
+        if #available(iOS 18.0, *) {
+            return UIDevice.current.userInterfaceIdiom == .pad && app.windows.firstMatch.frame.width >= 600
+        }
+        return false
+    }
+
+    @MainActor
+    private func assertCompactTabHeader(_ title: String, in app: XCUIApplication,
+                                        file: StaticString = #filePath, line: UInt = #line) {
+        if title == "果壳签到" {
+            let brand = app.descendants(matching: .any).matching(identifier: "today.brand").firstMatch
+            let todayTab = app.buttons.matching(identifier: "square.grid.2x2").firstMatch
+            assertEventually("首页品牌应与顶部标签同排", file: file, line: line) {
+                brand.exists && todayTab.isHittable && abs(brand.frame.midY - todayTab.frame.midY) <= 8
+            }
+        } else {
+            XCTAssertFalse(app.navigationBars.staticTexts[title].exists,
+                           "顶部标签已标明当前页面", file: file, line: line)
         }
     }
 

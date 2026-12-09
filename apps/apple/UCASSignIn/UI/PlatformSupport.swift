@@ -12,9 +12,26 @@ enum PageLayout {
         #endif
         return value
     }
+
+    #if os(iOS)
+    @MainActor static func usesIPadTopTabs(in sizeClass: UserInterfaceSizeClass?) -> Bool {
+        if #available(iOS 18.0, *) {
+            return UIDevice.current.userInterfaceIdiom == .pad && sizeClass == .regular
+        }
+        return false
+    }
+    #endif
 }
 
 extension View {
+    func appTabNavigationStyle() -> some View {
+        #if os(iOS)
+        modifier(TabNavigationStyle())
+        #else
+        appNavigationStyle()
+        #endif
+    }
+
     /// Keeps the shared navigation content native to each platform.
     @ViewBuilder
     func appNavigationStyle(inline: Bool = false) -> some View {
@@ -61,6 +78,22 @@ extension View {
 }
 
 #if os(iOS)
+private struct TabNavigationStyle: ViewModifier {
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+
+    @ViewBuilder func body(content: Content) -> some View {
+        if #available(iOS 18.0, *), UIDevice.current.userInterfaceIdiom == .pad {
+            let usesTopTabs = PageLayout.usesIPadTopTabs(in: horizontalSizeClass)
+            // The selected top tab already names the root. Keep the navigation title
+            // available to the system and leave space for the page's toolbar actions.
+            content.appNavigationStyle(inline: usesTopTabs)
+                .toolbar(removing: usesTopTabs ? .title : nil)
+        } else {
+            content.appNavigationStyle()
+        }
+    }
+}
+
 /// Use the same public UIKit margins for native titles and SwiftUI page content.
 private struct PhoneNavigationMargins: UIViewControllerRepresentable {
     func makeUIViewController(context: Context) -> Controller { Controller() }

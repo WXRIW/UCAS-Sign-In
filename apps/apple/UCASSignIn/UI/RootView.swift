@@ -286,6 +286,9 @@ struct RootView: View {
 
 struct TodayView: View {
     @EnvironmentObject private var model: AppModel
+    #if os(iOS)
+    @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    #endif
     @Binding var path: [CourseDestination]
     let isActive: Bool
     var openSchedule: () -> Void
@@ -326,7 +329,7 @@ struct TodayView: View {
             .accessibilityIdentifier("today.scroll")
             .background(Palette.background)
             .navigationTitle("果壳签到")
-            .appNavigationStyle()
+            .appTabNavigationStyle()
             .toolbar {
                 #if os(iOS)
                 ToolbarItem(placement: .topBarLeading) { brandMark }
@@ -355,20 +358,33 @@ struct TodayView: View {
         }
     }
 
+    #if os(iOS)
     private var brandMark: some View {
-        HStack(spacing: 6) {
+        let usesTopTabs = PageLayout.usesIPadTopTabs(in: horizontalSizeClass)
+        let usesGlassBrand = if #available(iOS 26.0, *) { usesTopTabs } else { false }
+        return HStack(spacing: usesGlassBrand ? 8 : 6) {
             Image("BrandIcon").renderingMode(.template).resizable().scaledToFit()
                 .frame(width: 24, height: 24)
                 .foregroundStyle(Palette.green).accessibilityHidden(true)
-            Text("UCAS").font(.system(size: 10, weight: .medium, design: .monospaced)).tracking(2)
-                .lineLimit(1)
-                .fixedSize(horizontal: true, vertical: false)
-                .foregroundStyle(Palette.secondary)
+            if usesTopTabs {
+                Text("果壳签到").font(.headline).foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .accessibilityIdentifier("today.brand")
+            } else {
+                Text("UCAS").font(.system(size: 10, weight: .medium, design: .monospaced)).tracking(2)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
+                    .foregroundStyle(Palette.secondary)
+            }
         }
+        // Balance the visible margins around the leaf and wordmark.
+        .padding(.leading, usesGlassBrand ? 8 : 0)
+        .padding(.trailing, usesGlassBrand ? 12 : 0)
         // iOS 26 sizes the Liquid Glass toolbar platter from this intrinsic width.
         // Refuse the compact proposal so the wordmark expands the platter instead of wrapping.
         .fixedSize(horizontal: true, vertical: false)
     }
+    #endif
     private var introduction: some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(SchoolDate.text(.now, "M 月 d 日 · EEEE"))
